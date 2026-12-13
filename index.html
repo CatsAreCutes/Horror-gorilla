@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#080b0b">
+  <title>HORROR GORILLA</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="game"></div>
+  <div id="vignette"></div>
+  <div id="noise"></div>
+
+  <main id="menu" class="screen">
+    <div class="menu-card">
+      <p class="eyebrow">A PSYCHOLOGICAL HORROR EXPERIENCE</p>
+      <h1>HORROR<br><span>GORILLA</span></h1>
+      <p class="subtitle">THE FOREST IS QUIET TONIGHT.</p>
+      <button id="playButton" class="main-button">ENTER THE FOREST</button>
+      <button id="vrButton" class="secondary-button" hidden>ENTER VR</button>
+      <p class="controls">DESKTOP: WASD to move · Mouse to look · ESC to pause<br>QUEST: Left stick to move · Right stick to look</p>
+      <p class="small-note">Headphones recommended. You can pause at any time.</p>
+    </div>
+  </main>
+
+  <aside id="hud" hidden>
+    <div class="hud-top"><span>HORROR GORILLA</span><span id="chapter">CHAPTER 01 · THE QUIET</span></div>
+    <div id="message" aria-live="polite">Something feels different.</div>
+    <div class="hud-bottom"><span id="objective">Find a way through the forest.</span><button id="pauseButton">PAUSE</button></div>
+  </aside>
+
+  <div id="pauseScreen" class="screen" hidden>
+    <div class="menu-card compact">
+      <p class="eyebrow">TAKE YOUR TIME</p>
+      <h2>PAUSED</h2>
+      <button id="resumeButton" class="main-button">CONTINUE</button>
+      <button id="menuButton" class="secondary-button">RETURN TO MENU</button>
+    </div>
+  </div>
+
+  <div id="flash" aria-hidden="true"></div>
+  <script type="module" src="game.js"></script>
+</body>
+</html>
