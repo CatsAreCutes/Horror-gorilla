@@ -219,7 +219,7 @@ function buildClock(parent, x, y, z, rotationY = 0) {
   }
   const hand1 = box(group, [0.018, 0.06, 0.075], [0.025, 0.15, 0.012], darkMat, [0, 0, -0.3]);
   const hand2 = box(group, [0.045, -0.02, 0.08], [0.19, 0.018, 0.012], darkMat, [0, 0, 0.35]);
-  hospital.add(group);
+  parent.add(group);
   return { group, hand1, hand2 };
 }
 
@@ -475,7 +475,7 @@ function buildEndlessWard() {
       door.rotation.y = x > 0 ? 0.04 : -0.04;
       box(endlessGroup, [x * 0.99, 1.15, z - 0.52], [0.025, 0.46, 0.48], screenMat);
     }
-    addCollider(80 + x, -116, 0.25, 240);
+    // Endless-ward wall collision is handled in the endless-local movement bounds.
   }
   for (let z = -8; z >= -228; z -= 9) {
     box(endlessGroup, [0, 3.3, z], [1.5, 0.06, 0.36], lightMat);
@@ -634,17 +634,27 @@ function randomChoice(array) {
 }
 
 function addPatientToRoom(roomInfo, patientNumber) {
-  const bed = buildBed(shiftObjects, roomInfo.x + (roomInfo.side > 0 ? -0.65 : 0.65), roomInfo.z, true);
-  // Keep the treatment station close to the door, so the player can approach naturally.
+  // Reuse the bed already built into the room; add only the patient visual for this shift.
+  const patientVisual = new THREE.Group();
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 12), new THREE.MeshStandardMaterial({ color: 0xb8a99e, roughness: 1 }));
+  head.position.set(0, 0.84, -0.76);
+  patientVisual.add(head);
+  const patientBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.21, 0.62, 4, 9), blanketMat);
+  patientBody.position.set(0, 0.73, 0.03);
+  patientBody.rotation.x = Math.PI / 2;
+  patientVisual.add(patientBody);
+  roomInfo.bed.add(patientVisual);
+  roomInfo.patientVisual = patientVisual;
+
   const pattern = Array.from({ length: shiftNumber > 7 ? 5 : 4 }, () => randomChoice(symbolSet));
   const console = new THREE.Group();
   box(console, [0, 0.7, 0], [0.55, 0.9, 0.28], darkMat);
   box(console, [0, 1.0, 0.16], [0.44, 0.35, 0.035], screenMat);
-  console.position.set(roomInfo.x - roomInfo.side * 2.6, 0, roomInfo.z + 1.25);
+  console.position.set(roomInfo.x - roomInfo.side * 1.1, 0, roomInfo.z + 1.25);
   shiftObjects.add(console);
   interactables.push({
     kind: "patient", label: "Patient " + patientNumber,
-    position: roomInfo.entry.clone(), mesh: bed, console,
+    position: roomInfo.entry.clone(), mesh: patientVisual, console,
     pattern, done: false
   });
 }
@@ -758,6 +768,10 @@ function startShift(number, skipMessage = false) {
   procedureOpen = false;
   procedurePanel.hidden = true;
   clearShiftObjects();
+  roomCatalog.forEach(room => {
+    if (room.patientVisual && room.patientVisual.parent) room.patientVisual.parent.remove(room.patientVisual);
+    room.patientVisual = null;
+  });
 
   const shuffledRooms = roomCatalog.slice().sort(() => Math.random() - 0.5);
   shuffledRooms.slice(0, patientGoal).forEach((room, i) => addPatientToRoom(room, i + 1));
@@ -813,7 +827,7 @@ function chooseSymbol(symbol) {
   if (procedureIndex >= activeProcedure.pattern.length) {
     const task = activeProcedure;
     task.done = true;
-    if (task.mesh) shiftObjects.remove(task.mesh);
+    if (task.mesh && task.mesh.parent) task.mesh.parent.remove(task.mesh);
     if (task.console) shiftObjects.remove(task.console);
     interactables = interactables.filter(item => item !== task);
     patientsDone++;
@@ -875,15 +889,13 @@ function lockEndlessWard() {
 // Collision is kept simple and cheap: the body capsule slides along walls instead of passing through them.
 function collidesAt(x, z) {
   const r = 0.31;
+  if (inEndless) {
+    return x < endlessX - 3.15 || x > endlessX + 3.15 || z < -238 || z > 2.6;
+  }
   for (const c of colliders) {
     if (Math.abs(x - c.x) < c.halfX + r && Math.abs(z - c.z) < c.halfZ + r) return true;
   }
-  if (inEndless) {
-    if (x < endlessX - 3.15 || x > endlessX + 3.15 || z < -238 || z > 2.6) return true;
-  } else {
-    if (z < -68.5 || z > 13.0 || x < -29 || x > 29) return true;
-  }
-  return false;
+  return z < -68.5 || z > 13.0 || x < -33.5 || x > 33.5;
 }
 function movePlayer(delta) {
   const nextX = playerRig.position.x + delta.x;
@@ -1063,7 +1075,8 @@ function triggerAtmosphereEvent() {
   if (Math.random() < 0.3 && !inEndless) {
     const hall = randomChoice(hallCenters);
     figure.position.set(hall + (Math.random() - 0.5) * 1.8, 0, playerRig.position.z - 16);
-    figure.lookAt(camera.position.x, 1.4, camera.position.z);
+    const viewPosition = camera.getWorldPosition(new THREE.Vector3());
+    figure.lookAt(viewPosition.x, 1.4, viewPosition.z);
     figure.visible = true;
     figure.userData.time = 2.2;
   }
