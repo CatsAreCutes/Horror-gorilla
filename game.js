@@ -14,7 +14,13 @@ scene.background = new THREE.Color(0x080d0b);
 scene.fog = new THREE.FogExp2(0x080d0b, 0.035);
 
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 100);
-camera.position.set(0, 1.7, 7);
+// Move the whole player rig in VR. Moving the XR camera directly gets
+// overwritten by headset tracking, which made the old VR controls fail.
+const playerRig = new THREE.Group();
+scene.add(playerRig);
+camera.position.set(0, 1.7, 0);
+playerRig.add(camera);
+playerRig.position.set(0, 0, 7);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
@@ -113,6 +119,7 @@ let messageTimer = 0;
 let walkTime = 0;
 let audioContext = null;
 let scareCount = 0;
+let xrAvailable = false;
 
 function say(text, duration = 3) {
   messageEl.textContent = text;
@@ -137,7 +144,7 @@ function tone(freq = 75, duration = .7, volume = .045, type = "sine") {
 }
 function softScare() {
   scareCount++;
-  figure.position.set((Math.random() < .5 ? -1 : 1) * (2.2 + Math.random() * 2), 0, camera.position.z - 13 - Math.random() * 8);
+  figure.position.set((Math.random() < .5 ? -1 : 1) * (2.2 + Math.random() * 2), 0, playerRig.position.z - 13 - Math.random() * 8);
   figure.rotation.y = Math.PI + yaw;
   figure.visible = true;
   say(["Did you hear that?", "Don't stop walking.", "Was that there before?", "Something moved between the trees."][Math.floor(Math.random() * 4)], 2.8);
@@ -164,7 +171,7 @@ function startGame() {
   initAudio();
   running = true; paused = false;
   menu.hidden = true; pauseScreen.hidden = true; hud.hidden = false;
-  camera.position.set(0, 1.7, 7);
+  playerRig.position.set(0, 0, 7);
   yaw = 0; pitch = 0;
   scheduleEvent();
   say("The forest is quiet.", 4);
@@ -203,17 +210,30 @@ renderer.domElement.addEventListener("click", () => {
   if (running && !paused && !renderer.xr.isPresenting) renderer.domElement.requestPointerLock?.();
 });
 
-if (navigator.xr && await navigator.xr.isSessionSupported("immersive-vr").catch(() => false)) {
-  vrButton.hidden = false;
-  vrButton.addEventListener("click", async () => {
+// Keep the VR button visible on Quest browsers and explain any unsupported state.
+vrButton.hidden = false;
+vrButton.addEventListener("click", async () => {
+  initAudio();
+  if (!navigator.xr || !renderer.xr.enabled) {
+    say("This browser does not provide WebXR. Open the game in Meta Quest Browser.", 5);
+    return;
+  }
+  try {
+    xrAvailable = await navigator.xr.isSessionSupported("immersive-vr");
+    if (!xrAvailable) {
+      say("Immersive VR is not available. Try Meta Quest Browser in a secure tab.", 5);
+      return;
+    }
+    const session = await navigator.xr.requestSession("immersive-vr", {
+      optionalFeatures: ["local-floor", "bounded-floor"]
+    });
+    await renderer.xr.setSession(session);
     initAudio();
-    try {
-      const session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "bounded-floor"] });
-      await renderer.xr.setSession(session);
-      startGame();
-    } catch (error) { say("VR could not start in this browser.", 4); }
-  });
-}
+  } catch (error) {
+    console.error("WebXR start failed:", error);
+    say("VR could not start. Make sure this page is open in Meta Quest Browser.", 5);
+  }
+});
 renderer.xr.addEventListener("sessionstart", () => {
   running = true; paused = false; menu.hidden = true; hud.hidden = false;
   scheduleEvent();
@@ -257,13 +277,16 @@ function update(dt, time) {
   const speed = 4.1;
   const dx = (Math.sin(yaw) * forward + Math.cos(yaw) * side) * speed * dt;
   const dz = (-Math.cos(yaw) * forward + Math.sin(yaw) * side) * speed * dt;
-  camera.position.x += dx;
-  camera.position.z += dz;
-  camera.position.x = THREE.MathUtils.clamp(camera.position.x, -12, 12);
-  camera.position.z = THREE.MathUtils.clamp(camera.position.z, -85, 10);
+  playerRig.position.x += dx;
+  playerRig.position.z += dz;
+  playerRig.position.x = THREE.MathUtils.clamp(playerRig.position.x, -12, 12);
+  playerRig.position.z = THREE.MathUtils.clamp(playerRig.position.z, -85, 10);
   walkTime += dt * (length > .1 ? 8 : 1.2);
-  camera.position.y = 1.7 + (length > .1 ? Math.sin(walkTime) * .035 : 0);
-  if (!renderer.xr.isPresenting) {
+  if (renderer.xr.isPresenting) {
+    // Thumbstick snap/smooth-turn equivalent: right stick rotates the rig.
+    playerRig.rotation.y = yaw;
+  } else {
+    camera.position.y = 1.7 + (length > .1 ? Math.sin(walkTime) * .035 : 0);
     camera.rotation.order = "YXZ";
     camera.rotation.y = yaw;
     camera.rotation.x = pitch;
@@ -285,7 +308,7 @@ function update(dt, time) {
     scheduleEvent();
   }
   // The silhouette occasionally appears far ahead, then vanishes.
-  if (figure.visible && Math.abs(figure.position.z - camera.position.z) < 2) figure.visible = false;
+  if (figure.visible && Math.abs(figure.position.z - playerRig.position.z) < 2) figure.visible = false;
 }
 
 renderer.setAnimationLoop((time) => {
