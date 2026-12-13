@@ -304,7 +304,9 @@ function buildRoom(hallX, side, z, roomNumber) {
   room.add(roomSign);
 
   const bed = buildBed(room, 0.55, 0.28, false);
+  addCollider(centerX + side * 0.55, z + 0.28, 1.35, 2.35);
   box(room, [-1.75, 0.66, 2.2], [0.95, 1.28, 0.72], darkMat);
+  addCollider(centerX - side * 1.75, z + 2.2, 1.0, 0.82);
   box(room, [-1.75, 1.33, 2.2], [1.0, 0.08, 0.76], trimMat);
   for (const y of [0.42, 0.76, 1.08]) box(room, [-1.75, y, 2.58], [0.78, 0.035, 0.035], metalMat);
   const chair = new THREE.Group();
@@ -313,6 +315,7 @@ function buildRoom(hallX, side, z, roomNumber) {
   for (const sx of [-0.28, 0.28]) for (const sz of [-0.25, 0.25]) box(chair, [sx, 0.22, sz], [0.055, 0.42, 0.055], metalMat);
   chair.position.set(1.85, 0, 2.0);
   room.add(chair);
+  addCollider(centerX + side * 1.85, z + 2.0, 0.82, 0.82);
 
   const curtainRail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.8, 7), metalMat);
   curtainRail.rotation.z = Math.PI / 2;
@@ -592,6 +595,8 @@ let eventTimer = 19;
 let ambientPulse = 0;
 let flickerClock = 0;
 let audioContext = null;
+let ambienceNodes = null;
+let powerOutTimer = 0;
 let randomEventsCount = 0;
 const symbolSet = ["△", "○", "□", "◇"];
 
@@ -604,6 +609,19 @@ function initAudio() {
   try {
     if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
     if (audioContext.state === "suspended") audioContext.resume();
+    if (audioContext && !ambienceNodes) {
+      const hum = audioContext.createOscillator();
+      const humGain = audioContext.createGain();
+      hum.type = "sine"; hum.frequency.value = 47;
+      humGain.gain.value = 0.008;
+      hum.connect(humGain); humGain.connect(audioContext.destination); hum.start();
+      const highHum = audioContext.createOscillator();
+      const highGain = audioContext.createGain();
+      highHum.type = "sine"; highHum.frequency.value = 59;
+      highGain.gain.value = 0.0028;
+      highHum.connect(highGain); highGain.connect(audioContext.destination); highHum.start();
+      ambienceNodes = [hum, humGain, highHum, highGain];
+    }
   } catch (error) {}
 }
 function tone(freq = 72, duration = 0.7, volume = 0.03, type = "sine") {
@@ -684,6 +702,7 @@ function createAnomalyVisual(type, x, z) {
     const portal = box(group, [0, 1.17, -0.03], [0.05, 1.95, 1.35], screenMat);
     const number = makeLabel("ROOM 000", 1.4, 0.35, "#18272c");
     number.position.set(0, 2.45, 0);
+    group.add(number);
     clue = "A room number that is not on the hospital directory.";
     group.position.set(x, 0, z);
   } else {
@@ -1060,25 +1079,33 @@ interactButton.addEventListener("click", interact);
 
 function triggerAtmosphereEvent() {
   randomEventsCount++;
-  const events = [
-    "A call bell rings in a room with no patient.",
-    "The intercom clicks on. A voice whispers a room number.",
-    "A trolley rattles somewhere beyond the next doorway.",
-    "The clock above reception has stopped.",
-    "A door closes at the far end of the ward.",
-    "The lights behind you flicker one by one.",
-    "Someone has written your shift number on the whiteboard.",
-    "A patient monitor beeps from an empty room."
-  ];
-  say(randomChoice(events), 3.8);
-  if (Math.random() < 0.52) tone(45 + Math.random() * 32, 1.15, 0.024, "triangle");
-  if (Math.random() < 0.3 && !inEndless) {
+  const roll = Math.random();
+  if (roll < 0.22) {
+    powerOutTimer = 2.8;
+    say("POWER INTERRUPTION. The emergency lights are struggling.", 4.2);
+    tone(38, 1.5, 0.04, "triangle");
+  } else if (roll < 0.48 && !inEndless) {
     const hall = randomChoice(hallCenters);
-    figure.position.set(hall + (Math.random() - 0.5) * 1.8, 0, playerRig.position.z - 16);
+    figure.position.set(hall + (Math.random() - 0.5) * 1.8, 0, playerRig.position.z - 15);
     const viewPosition = camera.getWorldPosition(new THREE.Vector3());
     figure.lookAt(viewPosition.x, 1.4, viewPosition.z);
     figure.visible = true;
     figure.userData.time = 2.2;
+    say("Someone is standing at the end of the corridor.", 3.8);
+    tone(52, 1.25, 0.028, "triangle");
+  } else {
+    const events = [
+      "A call bell rings in a room with no patient.",
+      "The intercom clicks on. A voice whispers a room number.",
+      "A trolley rattles somewhere beyond the next doorway.",
+      "The clock above reception has stopped.",
+      "A door closes at the far end of the ward.",
+      "Someone has written your shift number on the whiteboard.",
+      "A patient monitor beeps from an empty room.",
+      "A room sign changes after you walk past it."
+    ];
+    say(randomChoice(events), 3.8);
+    if (Math.random() < 0.52) tone(45 + Math.random() * 32, 1.15, 0.024, "triangle");
   }
   eventTimer = 20 + Math.random() * 28;
 }
@@ -1204,8 +1231,9 @@ function update(dt, time) {
     } else updateDesktopMovement(dt);
   }
 
+  powerOutTimer = Math.max(0, powerOutTimer - dt);
   for (const entry of hallLights) {
-    const flick = Math.random() < 0.0012 ? 0.08 : (0.95 + Math.sin(time * 0.0012 + entry.phase) * 0.035);
+    const flick = powerOutTimer > 0 ? 0.07 : (Math.random() < 0.0012 ? 0.08 : (0.95 + Math.sin(time * 0.0012 + entry.phase) * 0.035));
     entry.light.intensity = entry.base * flick;
   }
   if (messageTimer > 0) {
