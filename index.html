@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <meta name="theme-color" content="#080b0b">
-  <title>HORROR GORILLA</title>
+  <meta name="theme-color" content="#080d12">
+  <title>NIGHTWATCH: THE WRONG WARD</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -15,24 +15,52 @@
   <main id="menu" class="screen">
     <div class="menu-card">
       <p class="eyebrow">A PSYCHOLOGICAL HORROR EXPERIENCE</p>
-      <h1>HORROR<br><span>GORILLA</span></h1>
-      <p class="subtitle">THE FOREST IS QUIET TONIGHT.</p>
-      <button id="playButton" class="main-button">ENTER THE FOREST</button>
-      <button id="vrButton" class="secondary-button" hidden>ENTER VR</button>
-      <p class="controls">DESKTOP: WASD to move · Mouse to look · ESC to pause<br>QUEST: Left stick to move · Right stick to look</p>
-      <p class="small-note">Headphones recommended. You can pause at any time.</p>
+      <h1>NIGHT<span>WATCH</span></h1>
+      <p class="subtitle">THE WRONG WARD · NIGHT SHIFT</p>
+      <p class="intro">The hospital should be quiet after midnight. Check the wards, treat your patients, and report anything that does not belong.</p>
+      <button id="playButton" class="main-button">START NIGHT SHIFT</button>
+      <button id="vrButton" class="secondary-button">ENTER QUEST VR</button>
+      <p class="controls">DESKTOP: WASD to move · Mouse to look · E to interact · ESC to pause<br>QUEST: Move your hands to push off the floor. Bring both palms together to push as one. Point your right stick to turn.</p>
+      <p class="small-note">VR uses floor-level tracking. Keep a clear play area and take a break whenever you need one.</p>
     </div>
   </main>
 
   <aside id="hud" hidden>
-    <div class="hud-top"><span>HORROR GORILLA</span><span id="chapter">CHAPTER 01 · THE QUIET</span></div>
-    <div id="message" aria-live="polite">Something feels different.</div>
-    <div class="hud-bottom"><span id="objective">Find a way through the forest.</span><button id="pauseButton">PAUSE</button></div>
+    <div class="hud-top">
+      <span>NIGHTWATCH · THE WRONG WARD</span>
+      <span id="shiftLabel">SHIFT 01</span>
+      <span id="clockLabel">04:00</span>
+    </div>
+    <div id="message" aria-live="polite">The night shift has started.</div>
+    <div id="prompt" aria-live="polite" hidden></div>
+    <div class="hud-bottom">
+      <span id="objective">Treat the patients and check for anomalies.</span>
+      <div class="hud-actions">
+        <button id="interactButton" class="hud-button">INTERACT</button>
+        <button id="pauseButton" class="hud-button">PAUSE</button>
+      </div>
+    </div>
   </aside>
+
+  <section id="procedurePanel" class="overlay-panel" hidden>
+    <div class="procedure-card">
+      <p class="eyebrow">PATIENT CARE SIMULATION</p>
+      <h2 id="procedureTitle">STABILIZATION</h2>
+      <p id="procedureHint">Repeat the monitor pattern to finish this fictional care task.</p>
+      <p id="sequenceDisplay" class="sequence-display">△ → ○ → □</p>
+      <div class="choice-row">
+        <button class="symbol-choice" data-symbol="△" type="button">△</button>
+        <button class="symbol-choice" data-symbol="○" type="button">○</button>
+        <button class="symbol-choice" data-symbol="□" type="button">□</button>
+      </div>
+      <p id="procedureStatus" class="procedure-status" aria-live="polite">Choose the symbols in order.</p>
+      <button id="closeProcedure" class="secondary-button" type="button">CLOSE</button>
+    </div>
+  </section>
 
   <div id="pauseScreen" class="screen" hidden>
     <div class="menu-card compact">
-      <p class="eyebrow">TAKE YOUR TIME</p>
+      <p class="eyebrow">THE WARD CAN WAIT</p>
       <h2>PAUSED</h2>
       <button id="resumeButton" class="main-button">CONTINUE</button>
       <button id="menuButton" class="secondary-button">RETURN TO MENU</button>
