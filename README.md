@@ -6,14 +6,14 @@ A browser-based psychological horror game set in a hospital after midnight.
 
 Deploy this repository as a **Render Static Site**:
 - Build command: leave blank
-- Publish directory: `. ` without the space, or simply `.`
+- Publish directory: `.`
 
 The game uses Three.js from a CDN. WebXR requires HTTPS; Render provides HTTPS.
 
 ## Controls
 
 - Desktop: WASD or arrow keys to move, mouse to look, E to interact, Escape to pause.
-- Quest VR: choose **Enter Quest VR**. Physical controller and hand movement drive Gorilla Tag-style locomotion. Plant a hand near the floor and push away; bring both palms together to move them as one. Use the right thumbstick to turn and a controller trigger to interact.
+- Quest VR: choose **Enter Quest VR**. Physical controller movement drives Gorilla Tag-style locomotion. Plant a hand near the floor and push away; bring both palms together to move them as one. Use the right thumbstick to turn and a controller trigger to interact.
 
 ## Current gameplay
 
