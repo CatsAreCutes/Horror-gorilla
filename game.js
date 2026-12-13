@@ -30,6 +30,25 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 root.appendChild(renderer.domElement);
 
+// VR hands: controller-tracked palms plus simple forearms.
+const vrHands = [];
+const previousHandPositions = [null, null];
+const handWorld = new THREE.Vector3();
+for (let i = 0; i < 2; i++) {
+  const controller = renderer.xr.getController(i);
+  scene.add(controller);
+  const hand = new THREE.Mesh(
+    new THREE.SphereGeometry(0.13, 14, 12),
+    new THREE.MeshStandardMaterial({ color: 0x493b30, roughness: 0.9 })
+  );
+  hand.castShadow = true;
+  controller.add(hand);
+  const armGeometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+  const arm = new THREE.Line(armGeometry, new THREE.LineBasicMaterial({ color: 0x302820 }));
+  scene.add(arm);
+  vrHands.push({ controller, hand, arm });
+}
+
 scene.add(new THREE.HemisphereLight(0x9aa99c, 0x101510, 0.65));
 const moon = new THREE.DirectionalLight(0x9aab9d, 0.55);
 moon.position.set(-5, 12, 4);
@@ -240,56 +259,77 @@ renderer.xr.addEventListener("sessionstart", () => {
 });
 renderer.xr.addEventListener("sessionend", () => {
   running = false; hud.hidden = true; menu.hidden = false;
+  previousHandPositions[0] = null;
+  previousHandPositions[1] = null;
 });
 
-function getXRInput() {
-  const session = renderer.xr.getSession();
-  if (!session) return null;
-  let move = { x: 0, y: 0 }, look = { x: 0, y: 0 };
-  for (const source of session.inputSources) {
-    const pad = source.gamepad;
-    if (!pad) continue;
-    const axes = pad.axes;
-    const x = axes.length >= 4 ? axes[2] : axes[0];
-    const y = axes.length >= 4 ? axes[3] : axes[1];
-    if (source.handedness === "left") move = { x: Math.abs(x) > .12 ? x : 0, y: Math.abs(y) > .12 ? y : 0 };
-    if (source.handedness === "right") look = { x: Math.abs(x) > .12 ? x : 0, y: Math.abs(y) > .12 ? y : 0 };
+function updateGorillaHands() {
+  if (!renderer.xr.isPresenting) return;
+  const floorY = 0.12;
+  for (let i = 0; i < vrHands.length; i++) {
+    const { controller, arm } = vrHands[i];
+    controller.getWorldPosition(handWorld);
+    const current = handWorld.clone();
+    const previous = previousHandPositions[i];
+
+    // A planted hand pushes the player opposite to the hand's movement.
+    if (previous && current.y < floorY && previous.y < floorY) {
+      const push = previous.clone().sub(current);
+      push.y = 0;
+      const distance = push.length();
+      if (distance > 0.0005) {
+        push.clampLength(0, 0.22);
+        playerRig.position.add(push);
+      }
+    }
+    previousHandPositions[i] = current;
+
+    // Draw a simple arm from the tracked hand toward the player's shoulder.
+    const shoulder = new THREE.Vector3(
+      (i === 0 ? -0.22 : 0.22), 1.25, 0
+    );
+    camera.localToWorld(shoulder);
+    const points = [shoulder, current];
+    arm.geometry.setFromPoints(points);
   }
-  return { move, look };
+  playerRig.position.x = THREE.MathUtils.clamp(playerRig.position.x, -12, 12);
+  playerRig.position.z = THREE.MathUtils.clamp(playerRig.position.z, -85, 10);
 }
+
 
 function update(dt, time) {
   if (!running || paused) return;
-  const xr = getXRInput();
   let forward = 0, side = 0;
-  if (keys.KeyW || keys.ArrowUp) forward += 1;
-  if (keys.KeyS || keys.ArrowDown) forward -= 1;
-  if (keys.KeyD || keys.ArrowRight) side += 1;
-  if (keys.KeyA || keys.ArrowLeft) side -= 1;
-  if (xr) {
-    forward += -xr.move.y;
-    side += xr.move.x;
-    yaw -= xr.look.x * dt * 2.2;
-    pitch = THREE.MathUtils.clamp(pitch - xr.look.y * dt * 1.6, -1.1, 1.1);
-  }
-  const length = Math.hypot(forward, side);
-  if (length > 1) { forward /= length; side /= length; }
-  const speed = 4.1;
-  const dx = (Math.sin(yaw) * forward + Math.cos(yaw) * side) * speed * dt;
-  const dz = (-Math.cos(yaw) * forward + Math.sin(yaw) * side) * speed * dt;
-  playerRig.position.x += dx;
-  playerRig.position.z += dz;
-  playerRig.position.x = THREE.MathUtils.clamp(playerRig.position.x, -12, 12);
-  playerRig.position.z = THREE.MathUtils.clamp(playerRig.position.z, -85, 10);
-  walkTime += dt * (length > .1 ? 8 : 1.2);
-  if (renderer.xr.isPresenting) {
-    // Thumbstick snap/smooth-turn equivalent: right stick rotates the rig.
-    playerRig.rotation.y = yaw;
-  } else {
+  if (!renderer.xr.isPresenting) {
+    if (keys.KeyW || keys.ArrowUp) forward += 1;
+    if (keys.KeyS || keys.ArrowDown) forward -= 1;
+    if (keys.KeyD || keys.ArrowRight) side += 1;
+    if (keys.KeyA || keys.ArrowLeft) side -= 1;
+    const length = Math.hypot(forward, side);
+    if (length > 1) { forward /= length; side /= length; }
+    const speed = 4.1;
+    const dx = (Math.sin(yaw) * forward + Math.cos(yaw) * side) * speed * dt;
+    const dz = (-Math.cos(yaw) * forward + Math.sin(yaw) * side) * speed * dt;
+    playerRig.position.x += dx;
+    playerRig.position.z += dz;
+    walkTime += dt * (length > .1 ? 8 : 1.2);
     camera.position.y = 1.7 + (length > .1 ? Math.sin(walkTime) * .035 : 0);
     camera.rotation.order = "YXZ";
     camera.rotation.y = yaw;
     camera.rotation.x = pitch;
+  } else {
+    // Gorilla Tag-style movement: plant a controller-hand and push away.
+    updateGorillaHands();
+    const session = renderer.xr.getSession();
+    if (session) {
+      for (const source of session.inputSources) {
+        if (source.handedness !== "right" || !source.gamepad) continue;
+        const axes = source.gamepad.axes;
+        const turnX = axes.length >= 4 ? axes[2] : axes[0];
+        if (Math.abs(turnX) > 0.18) yaw -= turnX * dt * 2.2;
+      }
+    }
+    playerRig.rotation.y = yaw;
   }
   for (const item of lanterns) {
     const flicker = Math.random() > .997 ? .15 + Math.random() * .5 : 1;
